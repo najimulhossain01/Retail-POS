@@ -6,7 +6,7 @@
 
 <!-- badges -->
 
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20Linux%20%7C%20macOS-blue.svg)](#step-1-system-requirements)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20Linux%20%7C%20macOS-blue.svg)](#download-installers)
 [![Stack](https://img.shields.io/badge/built%20with-Tauri%20v2%20%2B%20React%20%2B%20TypeScript-FFC131.svg)](#quick-start-guide)
 [![Database](https://img.shields.io/badge/database-SQLite%20%2B%20Supabase-3ECF8E?logo=sqlite&logoColor=white)](#5-offline-first-sqlite-storage--licensed-cloud-sync)
 [![GST Ready](https://img.shields.io/badge/GST%20Filing-GSTR--1%20%26%20GSTR--3B-154273.svg)](#4-sales-intelligence--gst-tax-reporting)
@@ -17,6 +17,18 @@
 <br />
 
 **Retail POS is an offline-first retail billing, inventory, and GST accounting desktop application built with Tauri v2, React, TypeScript, embedded SQLite (`retail_sathi.db`), and Supabase cloud synchronization. Designed for supermarkets, grocery stores, and retail shops, it delivers instant local checkout alongside isolated multi-store cloud backup and thermal receipt/barcode printing.**
+
+---
+
+## Download Installers
+
+Download the latest ready-to-install desktop package from [**GitHub Releases**](https://github.com/najimulhossain01/Retail-POS/releases/latest):
+
+| Operating System | Installer Format | Notes |
+|---|---|---|
+| **Windows 10/11 (64-bit)** | `.exe` / `.msi` | Includes native Windows raw ESC/POS & TSPL printer spooler + System Print |
+| **macOS (Apple Silicon & Intel)** | `.dmg` (Universal) | Supports receipt-only **System Print**; auto-updates via **Check Update** |
+| **Linux (Ubuntu / Debian / Fedora)** | `.AppImage` / `.deb` / `.rpm` | Supports receipt-only **System Print**; auto-updates via **Check Update** |
 
 ---
 

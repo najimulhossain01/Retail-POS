@@ -1,5 +1,5 @@
 -- ============================================
--- RETAILPOS V3 — MULTI-SHOP HARDENING & VENDOR TOOLS
+-- RETAILPOS — MULTI-SHOP HARDENING & VENDOR TOOLS
 -- ============================================
 -- NOTE FOR SOFTWARE VENDOR / OWNER:
 -- 1. Running this in Supabase SQL Editor restricts the public POS desktop app key

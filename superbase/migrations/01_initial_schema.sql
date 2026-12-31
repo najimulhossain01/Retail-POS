@@ -1,5 +1,5 @@
 -- ============================================
--- RETAILPOS V3 — SUPABASE CLOUD DATABASE SCHEMA
+-- RETAILPOS — SUPABASE CLOUD DATABASE SCHEMA
 -- ============================================
 
 -- 1. TENANT / SHOP TABLES
