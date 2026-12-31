@@ -1,6 +1,9 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
+import { getVersion } from "@tauri-apps/api/app";
 import { check } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
+
+type UpdateModalState = "idle" | "available" | "up_to_date" | "error" | "browser_only";
 
 export function triggerUpdateCheck() {
   if (typeof window !== "undefined") {
@@ -8,47 +11,74 @@ export function triggerUpdateCheck() {
   }
 }
 
+function setCheckingStatus(checking: boolean) {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(
+      new CustomEvent("app-update-status", { detail: { checking } })
+    );
+  }
+}
+
 export const UpdateChecker: React.FC = () => {
+  const [modalState, setModalState] = useState<UpdateModalState>("idle");
   const [updateAvailable, setUpdateAvailable] = useState<any>(null);
+  const [currentVersion, setCurrentVersion] = useState("0.1.0");
   const [downloading, setDownloading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [downloadedBytes, setDownloadedBytes] = useState(0);
   const [totalBytes, setTotalBytes] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const isCheckingRef = useRef(false);
 
   async function checkForUpdates(silent = true) {
-    // Only check if running inside Tauri native window
-    if (typeof window !== "undefined" && !("__TAURI_INTERNALS__" in window)) {
-      if (!silent) {
-        alert("Running in web browser mode. Auto-updater is available in the desktop application.");
-      }
-      return;
-    }
+    if (isCheckingRef.current || downloading) return;
+    isCheckingRef.current = true;
+    setCheckingStatus(true);
 
     try {
-      console.log("[Updater] Checking for updates...");
+      // Auto-updater only runs inside the native Tauri desktop app
+      if (typeof window !== "undefined" && !("__TAURI_INTERNALS__" in window)) {
+        if (!silent) {
+          setModalState("browser_only");
+        }
+        return;
+      }
+
       const update = await check();
-      console.log("[Updater] Check result:", update);
       if (update?.available) {
-        console.log("[Updater] New version available:", update.version);
         setUpdateAvailable(update);
+        setErrorMsg(null);
+        setProgress(0);
+        setDownloadedBytes(0);
+        setTotalBytes(0);
+        setModalState("available");
       } else if (!silent) {
-        alert("You are on the latest version of Retail Sathi!");
+        setErrorMsg(null);
+        setModalState("up_to_date");
       }
     } catch (err: any) {
       console.warn("[Updater] Check failed:", err);
       if (!silent) {
-        alert("Could not check for updates: " + (err?.message || err));
+        setErrorMsg(err?.message || String(err) || "Could not check for updates.");
+        setModalState("error");
       }
+    } finally {
+      isCheckingRef.current = false;
+      setCheckingStatus(false);
     }
   }
 
   useEffect(() => {
-    // Listen for manual trigger from UI buttons
+    getVersion()
+      .then((ver) => {
+        if (ver) setCurrentVersion(ver);
+      })
+      .catch(() => {});
+
     const handleManualCheck = () => checkForUpdates(false);
     window.addEventListener("check-app-updates", handleManualCheck);
 
-    // Check for updates on startup (after 3 seconds)
+    // Check quietly on startup (after 3 seconds)
     const startupTimer = setTimeout(() => {
       checkForUpdates(true);
     }, 3000);
@@ -66,7 +96,7 @@ export const UpdateChecker: React.FC = () => {
   }, []);
 
   async function handleInstallUpdate() {
-    if (!updateAvailable) return;
+    if (!updateAvailable || downloading) return;
     try {
       setDownloading(true);
       setErrorMsg(null);
@@ -76,11 +106,11 @@ export const UpdateChecker: React.FC = () => {
       await updateAvailable.downloadAndInstall((event: any) => {
         switch (event.event) {
           case "Started":
-            contentLength = event.data.contentLength || 0;
+            contentLength = event.data?.contentLength || 0;
             setTotalBytes(contentLength);
             break;
           case "Progress":
-            downloaded += event.data.chunkLength;
+            downloaded += event.data?.chunkLength || 0;
             setDownloadedBytes(downloaded);
             if (contentLength > 0) {
               setProgress(Math.min(100, Math.round((downloaded / contentLength) * 100)));
@@ -92,13 +122,91 @@ export const UpdateChecker: React.FC = () => {
         }
       });
 
-      // Restart application into the new version
+      // Automatically restart into the newly installed version
       await relaunch();
     } catch (err: any) {
       console.error("Update download error:", err);
-      setErrorMsg(err?.message || "Failed to download update.");
+      setErrorMsg(err?.message || String(err) || "Failed to download and install update.");
       setDownloading(false);
     }
+  }
+
+  function closeModal() {
+    if (downloading) return;
+    setModalState("idle");
+    setErrorMsg(null);
+  }
+
+  if (modalState === "idle") return null;
+
+  if (modalState === "up_to_date" || modalState === "browser_only" || modalState === "error") {
+    const isError = modalState === "error";
+    const isBrowser = modalState === "browser_only";
+    return (
+      <div className="modal-backdrop" onClick={closeModal}>
+        <div
+          className="modal-content card"
+          onClick={(e) => e.stopPropagation()}
+          style={{ maxWidth: "430px" }}
+        >
+          <div className="modal-header">
+            <h2>{isError ? "Update Check Failed" : "Software Update — Retail POS"}</h2>
+            <button type="button" className="close-btn" onClick={closeModal}>
+              ✕
+            </button>
+          </div>
+          <div style={{ padding: "16px", backgroundColor: "#ffffff" }}>
+            <div
+              style={{
+                padding: "10px 12px",
+                borderRadius: "4px",
+                fontSize: "0.86rem",
+                lineHeight: 1.45,
+                background: isError ? "#fef2f2" : isBrowser ? "#eff6ff" : "#ecfdf5",
+                border: `1px solid ${
+                  isError ? "#fca5a5" : isBrowser ? "#bfdbfe" : "#6ee7b7"
+                }`,
+                color: isError ? "#991b1b" : isBrowser ? "#1e40af" : "#065f46",
+                fontWeight: 600,
+              }}
+            >
+              {isBrowser ? (
+                "Running in browser mode. Automatic updates work inside the installed Retail POS desktop app."
+              ) : isError ? (
+                <>
+                  <div>Could not check for updates right now.</div>
+                  {errorMsg && (
+                    <div style={{ fontWeight: 400, marginTop: "4px", fontSize: "0.8rem" }}>
+                      {errorMsg}
+                    </div>
+                  )}
+                </>
+              ) : (
+                `✓ You are up to date! Retail POS v${currentVersion} is the latest version.`
+              )}
+            </div>
+
+            <div className="form-actions" style={{ justifyContent: "flex-end", marginTop: "14px" }}>
+              {isError && (
+                <button
+                  type="button"
+                  className="btn secondary-btn"
+                  onClick={() => {
+                    setModalState("idle");
+                    checkForUpdates(false);
+                  }}
+                >
+                  Retry
+                </button>
+              )}
+              <button type="button" className="btn primary-btn" onClick={closeModal}>
+                OK
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   if (!updateAvailable) return null;
@@ -110,10 +218,10 @@ export const UpdateChecker: React.FC = () => {
     <div className="modal-backdrop">
       <div className="modal-content card" style={{ maxWidth: "460px" }}>
         <div className="modal-header">
-          <h2>Update Available - Retail Sathi</h2>
+          <h2>Update Available — Retail POS</h2>
           {!downloading && (
-            <button className="close-btn" onClick={() => setUpdateAvailable(null)}>
-              X
+            <button type="button" className="close-btn" onClick={closeModal}>
+              ✕
             </button>
           )}
         </div>
@@ -139,10 +247,10 @@ export const UpdateChecker: React.FC = () => {
             </div>
             <div>
               <div style={{ fontWeight: 700, fontSize: "1rem", color: "#103c6b" }}>
-                Retail Sathi v{updateAvailable.version}
+                Retail POS v{updateAvailable.version}
               </div>
               <div style={{ fontSize: "0.8rem", color: "#52667d" }}>
-                A new version is ready to install
+                Installed: v{currentVersion} • Ready to download &amp; install
               </div>
             </div>
           </div>
@@ -229,7 +337,7 @@ export const UpdateChecker: React.FC = () => {
                   textAlign: "center",
                 }}
               >
-                The app will automatically restart once downloading completes.
+                The app will automatically restart once installation finishes.
               </div>
             </div>
           ) : (
@@ -240,13 +348,13 @@ export const UpdateChecker: React.FC = () => {
                 style={{ flex: 1, padding: "8px 12px", fontSize: "0.9rem", fontWeight: 700 }}
                 onClick={handleInstallUpdate}
               >
-                Update & Restart Now
+                Update &amp; Restart Now
               </button>
               <button
                 type="button"
                 className="btn secondary-btn"
                 style={{ padding: "8px 14px", fontSize: "0.88rem" }}
-                onClick={() => setUpdateAvailable(null)}
+                onClick={closeModal}
               >
                 Remind Me Later
               </button>
