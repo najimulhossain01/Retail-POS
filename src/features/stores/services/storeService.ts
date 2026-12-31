@@ -172,8 +172,8 @@ export async function getStoreById(id: number): Promise<Store | null> {
 export async function getActiveOrFirstStore(): Promise<Store | null> {
     const session = getStoredSession();
 
-    if (session?.store_id) {
-        const store = await getStoreById(session.store_id);
+    if (session?.store_id && !isNaN(Number(session.store_id))) {
+        const store = await getStoreById(Number(session.store_id));
         if (store) return store;
     }
 
@@ -228,7 +228,7 @@ export async function getActiveOrFirstStore(): Promise<Store | null> {
 export async function getStoreUsers(storeId: number): Promise<User[]> {
     const db = await getDb();
     const rows = await db.select<User[]>(
-        `SELECT u.id, u.username, u.full_name, u.role, u.phone, u.store_id, s.name as store_name, u.is_active, u.created_at, u.updated_at
+        `SELECT u.id, u.username, u.fullname AS full_name, u.fullname, u.role, u.phone_number AS phone, u.phone_number, u.store_id, s.name as store_name, u.is_active, u.created_at, u.updated_at
      FROM users u
      LEFT JOIN stores s ON u.store_id = s.id
      WHERE u.store_id = $1

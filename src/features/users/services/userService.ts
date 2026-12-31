@@ -18,9 +18,9 @@ export async function initDefaultUsers(): Promise<void> {
     const count = rows && rows[0] ? Number(rows[0].count) : 0;
     if (count === 0) {
       await db.execute(
-        `INSERT INTO users (username, password_hash, full_name, role, phone, is_active)
+        `INSERT INTO users (username, password, fullname, role, phone_number, store_id, is_active)
          VALUES 
-           ('admin', 'admin', 'Shop Owner', 'admin', '', 1);`
+           ('admin', 'admin', 'Shop Owner', 'admin', '', (SELECT id FROM stores ORDER BY id ASC LIMIT 1), 1);`
       );
       notifyDbUpdated('all');
     }
@@ -36,19 +36,21 @@ export async function fetchUsers(): Promise<User[]> {
   await initDefaultUsers();
   const db = await getDb();
   const rawList = await db.select<any[]>(
-    `SELECT id, username, password_hash, full_name, role, phone, store_id, is_active, created_at, updated_at
+    `SELECT id, username, password, fullname, role, phone_number, store_id, is_active, created_at, updated_at
      FROM users 
      WHERE LOWER(role) = 'admin'
-     ORDER BY full_name ASC;`
+     ORDER BY fullname ASC;`
   );
 
   return rawList.map((u) => ({
     id: u.id,
     username: u.username,
-    name: u.full_name || u.username,
-    full_name: u.full_name || u.username,
+    name: u.fullname || u.username,
+    fullname: u.fullname || u.username,
+    full_name: u.fullname || u.username,
     role: 'admin',
-    phone: u.phone || '',
+    phone_number: u.phone_number || '',
+    phone: u.phone_number || '',
     store_id: u.store_id || null,
     is_active: u.is_active === 1 || u.is_active === true,
     status: (u.is_active === 1 || u.is_active === true) ? 'Active' : 'Suspended',
@@ -63,7 +65,7 @@ export async function fetchUsers(): Promise<User[]> {
 export async function fetchUserById(id: number): Promise<User | null> {
   const db = await getDb();
   const rows = await db.select<any[]>(
-    `SELECT id, username, password_hash, full_name, role, phone, store_id, is_active, created_at, updated_at
+    `SELECT id, username, password, fullname, role, phone_number, store_id, is_active, created_at, updated_at
      FROM users 
      WHERE id = $1 
      LIMIT 1;`,
@@ -75,10 +77,12 @@ export async function fetchUserById(id: number): Promise<User | null> {
   return {
     id: u.id,
     username: u.username,
-    name: u.full_name || u.username,
-    full_name: u.full_name || u.username,
+    name: u.fullname || u.username,
+    fullname: u.fullname || u.username,
+    full_name: u.fullname || u.username,
     role: 'admin',
-    phone: u.phone || '',
+    phone_number: u.phone_number || '',
+    phone: u.phone_number || '',
     store_id: u.store_id || null,
     is_active: u.is_active === 1 || u.is_active === true,
     status: (u.is_active === 1 || u.is_active === true) ? 'Active' : 'Suspended',
@@ -120,8 +124,8 @@ export async function createUser(input: UserCreateInput): Promise<User> {
   }
 
   const res = await db.execute(
-    `INSERT INTO users (username, password_hash, full_name, role, phone, is_active)
-     VALUES ($1, $2, $3, $4, $5, $6);`,
+    `INSERT INTO users (username, password, fullname, role, phone_number, store_id, is_active)
+     VALUES ($1, $2, $3, $4, $5, (SELECT id FROM stores ORDER BY id ASC LIMIT 1), $6);`,
     [cleanUsername, cleanPassword, cleanFullName, role, cleanPhone, isActive]
   );
 
@@ -181,11 +185,11 @@ export async function updateUser(id: number, input: UserUpdateInput): Promise<Us
     await db.execute(
       `UPDATE users 
        SET username = COALESCE($1, username),
-           full_name = COALESCE($2, full_name),
+           fullname = COALESCE($2, fullname),
            role = COALESCE($3, role),
-           phone = COALESCE($4, phone),
+           phone_number = COALESCE($4, phone_number),
            is_active = COALESCE($5, is_active),
-           password_hash = $6,
+           password = $6,
            updated_at = CURRENT_TIMESTAMP
        WHERE id = $7;`,
       [
@@ -202,9 +206,9 @@ export async function updateUser(id: number, input: UserUpdateInput): Promise<Us
     await db.execute(
       `UPDATE users 
        SET username = COALESCE($1, username),
-           full_name = COALESCE($2, full_name),
+           fullname = COALESCE($2, fullname),
            role = COALESCE($3, role),
-           phone = COALESCE($4, phone),
+           phone_number = COALESCE($4, phone_number),
            is_active = COALESCE($5, is_active),
            updated_at = CURRENT_TIMESTAMP
        WHERE id = $6;`,

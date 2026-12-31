@@ -4,14 +4,17 @@ export interface User {
   id: string | number;
   uuid?: string;
   name?: string;
+  fullname?: string;
   full_name?: string;
   username: string;
+  password?: string;
   password_hash?: string;
   role: UserRole;
   email?: string;
+  phone_number?: string | null;
   phone?: string | null;
   status?: 'Active' | 'Suspended';
-  store_id?: number | null;
+  store_id?: number | string | null;
   store_name?: string | null;
   is_active?: number | boolean;
   createdAt?: string;

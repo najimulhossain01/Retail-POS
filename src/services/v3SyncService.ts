@@ -85,6 +85,7 @@ export interface SyncSummary {
   salesSynced: number;
   saleItemsSynced: number;
   customersSynced: number;
+  usersSynced: number;
   errors: string[];
 }
 
@@ -190,7 +191,7 @@ async function registerCounter(
  * Pushes a single event into the Supabase 'sync_operations' queue table.
  */
 export async function pushSyncOperation(
-  tableName: "products" | "sales" | "customers",
+  tableName: "products" | "sales" | "customers" | "users",
   operation: "INSERT" | "UPDATE" | "DELETE",
   recordUuid: string,
   payload: Record<string, unknown>,
@@ -488,7 +489,82 @@ export async function updateSaleCustomerCloud(
 }
 
 /**
- * Pushes all existing local SQLite products, customers, sales, and sale items to Supabase.
+ * Syncs local SQLite `users` rows into Supabase `public.users` scoped to `shopId`.
+ */
+async function syncUsersToCloud(
+  supabase: any,
+  shopId: string,
+  db: Awaited<ReturnType<typeof getDb>>
+): Promise<{ synced: number; error?: string }> {
+  try {
+    const users = await db.select<any[]>(
+      "SELECT id, username, password, fullname, role, phone_number, store_id, is_active, created_at, updated_at FROM users WHERE LOWER(role) = 'admin' ORDER BY id ASC;"
+    );
+
+    let synced = 0;
+    for (const u of users || []) {
+      const userUuid = toDeterministicUuid(5, Number(u.id) || 1, shopId);
+      const cleanUsername = String(u.username || "admin").trim().toLowerCase();
+      const cloudRecord = {
+        id: userUuid,
+        username: cleanUsername,
+        password: String(u.password || "admin"),
+        fullname: String(u.fullname || cleanUsername || "Shop Owner").trim(),
+        role: "admin",
+        phone_number: String(u.phone_number || "").trim(),
+        store_id: shopId,
+        is_active: u.is_active === 1 || u.is_active === true,
+        updated_at: new Date().toISOString(),
+      };
+
+      await pushSyncOperation("users", "UPDATE", userUuid, cloudRecord, shopId);
+
+      const { error: userErr } = await supabase
+        .from("users")
+        .upsert(cloudRecord, { onConflict: "id" });
+
+      if (userErr) {
+        const msg = String(userErr.message || "");
+        if (
+          msg.includes("Could not find the table") ||
+          msg.includes("does not exist") ||
+          userErr.code === "42P01"
+        ) {
+          console.warn("[V3Sync] Supabase public.users table not migrated yet (run 03_users_table.sql):", msg);
+          return { synced };
+        }
+        if (userErr.code === "23505") {
+          const { error: updErr } = await supabase
+            .from("users")
+            .update({
+              password: cloudRecord.password,
+              fullname: cloudRecord.fullname,
+              role: cloudRecord.role,
+              phone_number: cloudRecord.phone_number,
+              is_active: cloudRecord.is_active,
+              updated_at: cloudRecord.updated_at,
+            })
+            .eq("store_id", shopId)
+            .eq("username", cleanUsername);
+          if (!updErr) {
+            synced++;
+            continue;
+          }
+          return { synced, error: `users: ${updErr.message}` };
+        }
+        return { synced, error: `users: ${msg}` };
+      }
+      synced++;
+    }
+
+    return { synced };
+  } catch (err: any) {
+    return { synced: 0, error: `Users sync error: ${err?.message || err}` };
+  }
+}
+
+/**
+ * Pushes all existing local SQLite products, customers, users, sales, and sale items to Supabase.
  */
 export async function syncAllLocalDataToSupabase(): Promise<SyncSummary> {
   // Always hydrate license from SQLite device_settings first to prevent startup races
@@ -503,6 +579,7 @@ export async function syncAllLocalDataToSupabase(): Promise<SyncSummary> {
     salesSynced: 0,
     saleItemsSynced: 0,
     customersSynced: 0,
+    usersSynced: 0,
     errors: [],
   };
 
@@ -806,6 +883,12 @@ export async function syncAllLocalDataToSupabase(): Promise<SyncSummary> {
     summary.errors.push(`Sales sync error: ${err?.message || err}`);
   }
 
+  const userSyncRes = await syncUsersToCloud(supabase, shopId, db);
+  summary.usersSynced = userSyncRes.synced;
+  if (userSyncRes.error) {
+    summary.errors.push(userSyncRes.error);
+  }
+
   summary.success = summary.errors.length === 0;
   return summary;
 }
@@ -845,6 +928,12 @@ export interface PullStoreResult {
   productsCount: number;
   customersCount: number;
   salesCount: number;
+  restoredOwner?: {
+    id: number;
+    username: string;
+    fullname: string;
+    phone_number: string;
+  };
   error?: string;
 }
 
@@ -1149,6 +1238,69 @@ export async function pullStoreDataFromCloud(shopId: string): Promise<PullStoreR
         [result.shopName, result.shopPhone || ""]
       );
     } catch {}
+
+    // 6. Sync store users table between Supabase (`public.users`) and local SQLite (`users`)
+    try {
+      const db = await getDb();
+      const storeRows = await db.select<{ id: number }[]>(
+        "SELECT id FROM stores ORDER BY id ASC LIMIT 1"
+      );
+      const localStoreId = storeRows?.[0]?.id ?? null;
+
+      const { data: cloudUsers, error: cloudUsersErr } = await supabase
+        .from("users")
+        .select("id, username, password, fullname, role, phone_number, store_id, is_active, created_at, updated_at")
+        .eq("store_id", shopId)
+        .eq("role", "admin")
+        .order("created_at", { ascending: true });
+
+      if (!cloudUsersErr && cloudUsers && cloudUsers.length > 0) {
+        await rawExecute("DELETE FROM users;");
+        let firstInsertedId = 1;
+        let primaryInsertedId: number | null = null;
+        const primary = cloudUsers.find((cu: any) => cu.is_active !== false) || cloudUsers[0];
+        for (const cu of cloudUsers) {
+          const cleanUsername = String(cu.username || "admin").trim().toLowerCase();
+          const cleanFullname = String(cu.fullname || cleanUsername || "Shop Owner").trim();
+          const cleanPhone = String(cu.phone_number || "").trim();
+          const ins = await rawExecute(
+            `INSERT INTO users (username, password, fullname, role, phone_number, store_id, is_active, created_at, updated_at)
+             VALUES ($1, $2, $3, 'admin', $4, $5, $6, $7, $8)`,
+            [
+              cleanUsername,
+              String(cu.password || "admin"),
+              cleanFullname,
+              cleanPhone,
+              localStoreId,
+              cu.is_active === false ? 0 : 1,
+              cu.created_at || new Date().toISOString(),
+              cu.updated_at || new Date().toISOString(),
+            ]
+          );
+          const insertedId = Number(ins.lastInsertId) || firstInsertedId;
+          if (cu === cloudUsers[0]) firstInsertedId = insertedId;
+          if (cu === primary) primaryInsertedId = insertedId;
+        }
+
+        const primaryUsername = String(primary.username || "admin").trim().toLowerCase();
+        const primaryFullname = String(primary.fullname || primaryUsername || "Shop Owner").trim();
+        const primaryPhone = String(primary.phone_number || "").trim();
+        if (typeof localStorage !== "undefined") {
+          localStorage.setItem("pos_last_username", primaryUsername);
+        }
+        result.restoredOwner = {
+          id: primaryInsertedId ?? firstInsertedId,
+          username: primaryUsername,
+          fullname: primaryFullname,
+          phone_number: primaryPhone,
+        };
+      } else if (!cloudUsersErr && (!cloudUsers || cloudUsers.length === 0)) {
+        // First time this store activates: push local owner account up to Supabase `public.users`
+        await syncUsersToCloud(supabase, shopId, db);
+      }
+    } catch (userSyncErr: any) {
+      console.warn("[V3Sync] Cloud users restore skipped:", userSyncErr?.message || userSyncErr);
+    }
 
     notifyDbUpdated("all");
     result.success = true;

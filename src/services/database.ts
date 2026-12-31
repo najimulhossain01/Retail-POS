@@ -171,15 +171,15 @@ async function initTables(db: Database) {
     );
   `);
 
-  // Users table (Shop Owner offline auth credentials)
+  // Users table (Shop Owner auth credentials in unified format)
   await db.execute(`
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       username TEXT UNIQUE NOT NULL,
-      password_hash TEXT NOT NULL,
-      full_name TEXT NOT NULL,
+      password TEXT NOT NULL,
+      fullname TEXT NOT NULL,
       role TEXT NOT NULL DEFAULT 'admin',
-      phone TEXT,
+      phone_number TEXT DEFAULT '',
       store_id INTEGER,
       is_active INTEGER NOT NULL DEFAULT 1,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -187,6 +187,85 @@ async function initTables(db: Database) {
       FOREIGN KEY (store_id) REFERENCES stores(id) ON DELETE SET NULL
     );
   `);
+
+  // Migrate legacy users columns (password_hash / full_name / phone) -> (password / fullname / phone_number)
+  try {
+    const colRows = await db.select<{ name: string }[]>("PRAGMA table_info(users);");
+    const colSet = new Set((colRows || []).map((c) => String(c.name || "").toLowerCase()));
+    const needsUsersRebuild =
+      colSet.size > 0 &&
+      (colSet.has("password_hash") ||
+        colSet.has("full_name") ||
+        colSet.has("phone") ||
+        !colSet.has("password") ||
+        !colSet.has("fullname") ||
+        !colSet.has("phone_number"));
+
+    if (needsUsersRebuild) {
+      const passExpr = colSet.has("password")
+        ? colSet.has("password_hash")
+          ? "COALESCE(NULLIF(password, ''), NULLIF(password_hash, ''), 'admin')"
+          : "COALESCE(NULLIF(password, ''), 'admin')"
+        : colSet.has("password_hash")
+        ? "COALESCE(NULLIF(password_hash, ''), 'admin')"
+        : "'admin'";
+      const nameExpr = colSet.has("fullname")
+        ? colSet.has("full_name")
+          ? "COALESCE(NULLIF(fullname, ''), NULLIF(full_name, ''), username)"
+          : "COALESCE(NULLIF(fullname, ''), username)"
+        : colSet.has("full_name")
+        ? "COALESCE(NULLIF(full_name, ''), username)"
+        : "COALESCE(NULLIF(username, ''), 'Shop Owner')";
+      const phoneExpr = colSet.has("phone_number")
+        ? colSet.has("phone")
+          ? "COALESCE(NULLIF(phone_number, ''), phone, '')"
+          : "COALESCE(phone_number, '')"
+        : colSet.has("phone")
+        ? "COALESCE(phone, '')"
+        : "''";
+
+      await db.execute("PRAGMA foreign_keys = OFF;");
+      await db.execute("DROP TABLE IF EXISTS users_new;");
+      await db.execute(`
+        CREATE TABLE users_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          username TEXT UNIQUE NOT NULL,
+          password TEXT NOT NULL,
+          fullname TEXT NOT NULL,
+          role TEXT NOT NULL DEFAULT 'admin',
+          phone_number TEXT DEFAULT '',
+          store_id INTEGER,
+          is_active INTEGER NOT NULL DEFAULT 1,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (store_id) REFERENCES stores(id) ON DELETE SET NULL
+        );
+      `);
+      await db.execute(`
+        INSERT INTO users_new (id, username, password, fullname, role, phone_number, store_id, is_active, created_at, updated_at)
+        SELECT id,
+               username,
+               ${passExpr},
+               ${nameExpr},
+               COALESCE(NULLIF(LOWER(TRIM(role)), ''), 'admin'),
+               ${phoneExpr},
+               store_id,
+               COALESCE(is_active, 1),
+               COALESCE(created_at, CURRENT_TIMESTAMP),
+               COALESCE(updated_at, CURRENT_TIMESTAMP)
+        FROM users
+        WHERE LOWER(role) = 'admin';
+      `);
+      await db.execute("DROP TABLE users;");
+      await db.execute("ALTER TABLE users_new RENAME TO users;");
+      await db.execute("PRAGMA foreign_keys = ON;");
+    }
+  } catch (userMigErr) {
+    try {
+      await db.execute("PRAGMA foreign_keys = ON;");
+    } catch {}
+    console.warn("Could not migrate legacy users schema:", userMigErr);
+  }
 
   // Keep only Shop Owner (admin) accounts & seed default owner account on first launch
   try {
@@ -196,8 +275,14 @@ async function initTables(db: Database) {
     );
     if ((adminRows?.[0]?.count ?? 0) === 0) {
       await db.execute(
-        `INSERT INTO users (username, password_hash, full_name, role, phone, is_active)
-         VALUES ('admin', 'admin', 'Shop Owner', 'admin', '', 1);`
+        `INSERT INTO users (username, password, fullname, role, phone_number, store_id, is_active)
+         VALUES ('admin', 'admin', 'Shop Owner', 'admin', '', (SELECT id FROM stores ORDER BY id ASC LIMIT 1), 1);`
+      );
+    } else {
+      await db.execute(
+        `UPDATE users
+         SET store_id = COALESCE(store_id, (SELECT id FROM stores ORDER BY id ASC LIMIT 1))
+         WHERE store_id IS NULL;`
       );
     }
   } catch (ownerSeedErr) {

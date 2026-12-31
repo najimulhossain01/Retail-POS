@@ -438,6 +438,19 @@ CREATE POLICY stock_deltas_tenant_policy ON public.stock_deltas
     USING (public.request_matches_shop(shop_id))
     WITH CHECK (public.request_matches_shop(shop_id));
 
+DO $$
+BEGIN
+    IF to_regclass('public.users') IS NOT NULL THEN
+        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.users TO anon, authenticated;
+        DROP POLICY IF EXISTS users_anon_policy ON public.users;
+        DROP POLICY IF EXISTS users_tenant_policy ON public.users;
+        CREATE POLICY users_tenant_policy ON public.users
+            FOR ALL
+            USING (public.request_matches_shop(store_id))
+            WITH CHECK (public.request_matches_shop(store_id));
+    END IF;
+END $$;
+
 -- 5. VENDOR / DEVELOPER OVERVIEW & LICENSE GENERATOR (SUPABASE DASHBOARD ONLY)
 -- These objects remain 100% visible to you in Supabase Dashboard & SQL Editor,
 -- and are completely inaccessible to customer POS apps (`anon`/`authenticated`).

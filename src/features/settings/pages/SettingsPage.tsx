@@ -39,8 +39,9 @@ export function SettingsPage() {
   const [licenseMsg, setLicenseMsg] = useState<{ type: 'success' | 'info' | 'error'; text: string } | null>(null);
 
   // Shop Owner Account & Login Credentials
-  const [ownerFullName, setOwnerFullName] = useState(() => user?.full_name || user?.name || 'Shop Owner');
+  const [ownerFullName, setOwnerFullName] = useState(() => user?.fullname || user?.full_name || user?.name || 'Shop Owner');
   const [ownerUsername, setOwnerUsername] = useState(() => user?.username || 'admin');
+  const [ownerPhone, setOwnerPhone] = useState(() => user?.phone_number || user?.phone || '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [showOwnerPasswords, setShowOwnerPasswords] = useState(false);
@@ -315,6 +316,24 @@ export function SettingsPage() {
             type: 'success',
             text: `✓ Activated for "${pullRes.shopName}"! Loaded ${pullRes.productsCount} products, ${pullRes.customersCount} customers, ${pullRes.salesCount} sales.`,
           });
+          if (pullRes.restoredOwner) {
+            setOwnerUsername(pullRes.restoredOwner.username);
+            setOwnerFullName(pullRes.restoredOwner.fullname);
+            setOwnerPhone(pullRes.restoredOwner.phone_number || '');
+            refreshSessionUser({
+              ...(user || {}),
+              id: pullRes.restoredOwner.id,
+              username: pullRes.restoredOwner.username,
+              name: pullRes.restoredOwner.fullname,
+              fullname: pullRes.restoredOwner.fullname,
+              full_name: pullRes.restoredOwner.fullname,
+              phone_number: pullRes.restoredOwner.phone_number || '',
+              phone: pullRes.restoredOwner.phone_number || '',
+              role: 'admin',
+              is_active: true,
+              status: 'Active',
+            });
+          }
         } else {
           setLicenseMsg({
             type: 'success',
@@ -345,10 +364,10 @@ export function SettingsPage() {
       const summary = await syncAllLocalDataToSupabase();
       if (summary.errors.length > 0) {
         setSyncStatus(`⚠️ ${summary.errors[0]}`);
-      } else if (summary.localProductsFound === 0 && summary.localSalesFound === 0) {
-        setSyncStatus('ℹ️ Local SQLite has 0 products and 0 sales to sync.');
+      } else if (summary.localProductsFound === 0 && summary.localSalesFound === 0 && summary.usersSynced === 0) {
+        setSyncStatus('ℹ️ Local SQLite has 0 records to sync.');
       } else {
-        setSyncStatus(`✓ Synced ${summary.productsSynced} products, ${summary.salesSynced} sales (${summary.saleItemsSynced} items) to Supabase!`);
+        setSyncStatus(`✓ Synced ${summary.productsSynced} products, ${summary.salesSynced} sales (${summary.saleItemsSynced} items), ${summary.usersSynced} user(s) to Supabase!`);
       }
       setTimeout(() => setSyncStatus(null), 8000);
     } catch (err: any) {
@@ -367,11 +386,13 @@ export function SettingsPage() {
         currentPassword,
         newUsername: ownerUsername,
         newFullName: ownerFullName,
+        newPhoneNumber: ownerPhone,
         newPassword: newPassword.trim() || undefined,
       });
       refreshSessionUser(updatedUser);
       setOwnerUsername(updatedUser.username);
-      setOwnerFullName(updatedUser.full_name || updatedUser.name || 'Shop Owner');
+      setOwnerFullName(updatedUser.fullname || updatedUser.full_name || updatedUser.name || 'Shop Owner');
+      setOwnerPhone(updatedUser.phone_number || updatedUser.phone || '');
       setCurrentPassword('');
       setNewPassword('');
       setOwnerAuthMsg({
@@ -948,6 +969,16 @@ export function SettingsPage() {
                 value={ownerUsername}
                 onChange={(e) => setOwnerUsername(e.target.value.toLowerCase())}
                 placeholder="e.g. admin"
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="owner-phone">Owner Phone Number</label>
+              <input
+                id="owner-phone"
+                type="text"
+                value={ownerPhone}
+                onChange={(e) => setOwnerPhone(e.target.value)}
+                placeholder="e.g. +91 98765 43210"
               />
             </div>
           </div>

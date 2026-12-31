@@ -29,6 +29,22 @@ CREATE TABLE IF NOT EXISTS counters (
     UNIQUE(shop_id, counter_id)
 );
 
+CREATE TABLE IF NOT EXISTS users (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    username TEXT NOT NULL,
+    password TEXT NOT NULL,
+    fullname TEXT NOT NULL DEFAULT 'Shop Owner',
+    role TEXT NOT NULL DEFAULT 'admin',
+    phone_number TEXT DEFAULT '',
+    store_id UUID NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+    is_active BOOLEAN NOT NULL DEFAULT true,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE(store_id, username)
+);
+
+CREATE INDEX IF NOT EXISTS idx_users_store_id ON users(store_id);
+
 -- 2. SYNC OPERATIONS LOG (Append-only operation queue)
 CREATE TABLE IF NOT EXISTS sync_operations (
     id BIGSERIAL PRIMARY KEY,
@@ -339,6 +355,7 @@ ALTER TABLE sales_cloud ENABLE ROW LEVEL SECURITY;
 ALTER TABLE stock_deltas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE customers_cloud ENABLE ROW LEVEL SECURITY;
 ALTER TABLE sale_items_cloud ENABLE ROW LEVEL SECURITY;
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS shops_anon_policy ON shops;
 DROP POLICY IF EXISTS counters_anon_policy ON counters;
@@ -348,6 +365,7 @@ DROP POLICY IF EXISTS sales_cloud_anon_policy ON sales_cloud;
 DROP POLICY IF EXISTS stock_deltas_anon_policy ON stock_deltas;
 DROP POLICY IF EXISTS customers_cloud_anon_policy ON customers_cloud;
 DROP POLICY IF EXISTS sale_items_cloud_anon_policy ON sale_items_cloud;
+DROP POLICY IF EXISTS users_anon_policy ON users;
 
 CREATE POLICY shops_anon_policy ON shops FOR ALL USING (true) WITH CHECK (true);
 CREATE POLICY counters_anon_policy ON counters FOR ALL USING (true) WITH CHECK (true);
@@ -357,6 +375,9 @@ CREATE POLICY sales_cloud_anon_policy ON sales_cloud FOR ALL USING (true) WITH C
 CREATE POLICY stock_deltas_anon_policy ON stock_deltas FOR ALL USING (true) WITH CHECK (true);
 CREATE POLICY customers_cloud_anon_policy ON customers_cloud FOR ALL USING (true) WITH CHECK (true);
 CREATE POLICY sale_items_cloud_anon_policy ON sale_items_cloud FOR ALL USING (true) WITH CHECK (true);
+CREATE POLICY users_anon_policy ON users FOR ALL USING (true) WITH CHECK (true);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE users TO anon, authenticated;
 
 -- 9. SEED DEFAULT STORE RECORD
 INSERT INTO shops (id, license_key, shop_name, owner_name, max_counters)

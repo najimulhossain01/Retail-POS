@@ -1,6 +1,7 @@
 import { supabase, isSupabaseConfigured } from '../../../db';
 import { User, LoginCredentials, AuthResponse, UserRole, UserProfile } from '../../../types/auth';
 import { getDb } from '../../../services/database';
+import { triggerV3Sync } from '../../../services/v3SyncService';
 
 const STORAGE_KEY = 'retail_pos_user';
 
@@ -33,7 +34,7 @@ export class AuthService {
     try {
       const db = await getDb();
       const dbUsers = await db.select<any[]>(
-        'SELECT id, username, password_hash, full_name, role, phone, is_active FROM users WHERE LOWER(username) = LOWER($1) LIMIT 1;',
+        'SELECT id, username, password, fullname, role, phone_number, store_id, is_active, created_at, updated_at FROM users WHERE LOWER(username) = LOWER($1) LIMIT 1;',
         [cleanUsername]
       );
       if (dbUsers && dbUsers.length > 0) {
@@ -54,19 +55,26 @@ export class AuthService {
           };
         }
 
-        const storedPass = String(u.password_hash || '');
+        const storedPass = String(u.password || '');
         const validPass = cleanPassword === storedPass;
 
         if (validPass) {
+          const displayName = u.fullname || u.username;
+          const phoneNumber = u.phone_number || '';
           const authenticatedUser: User = {
             id: u.id,
-            name: u.full_name || u.username,
-            full_name: u.full_name || u.username,
+            name: displayName,
+            fullname: displayName,
+            full_name: displayName,
             username: u.username,
             role: 'admin',
-            phone: u.phone || '',
+            phone_number: phoneNumber,
+            phone: phoneNumber,
+            store_id: u.store_id ?? null,
             is_active: true,
             status: 'Active',
+            created_at: u.created_at,
+            updated_at: u.updated_at,
             lastLogin: new Date().toLocaleString(),
           };
           this.setCurrentUser(authenticatedUser);
@@ -133,18 +141,21 @@ export class AuthService {
   }
 
   /**
-   * Updates the Shop Owner login username, display name, and/or password in SQLite.
+   * Updates the Shop Owner login username, display name, phone number, and/or password in SQLite and triggers cloud sync.
    */
   static async updateOwnerCredentials(input: {
     currentPassword: string;
     newUsername: string;
     newFullName: string;
+    newPhoneNumber?: string;
     newPassword?: string;
   }): Promise<User> {
     const cleanUsername = (input.newUsername || '').trim().toLowerCase();
     const cleanFullName = (input.newFullName || '').trim();
     const cleanCurrentPass = (input.currentPassword || '').trim();
     const cleanNewPass = (input.newPassword || '').trim();
+    const hasPhoneUpdate = input.newPhoneNumber !== undefined;
+    const cleanPhone = (input.newPhoneNumber || '').trim();
 
     if (!cleanFullName) {
       throw new Error('Owner display name is required.');
@@ -161,48 +172,60 @@ export class AuthService {
 
     const db = await getDb();
     const session = this.getCurrentUser();
+    const storeRows = await db.select<{ id: number }[]>(
+      'SELECT id FROM stores ORDER BY id ASC LIMIT 1;'
+    );
+    const localStoreId = storeRows?.[0]?.id ?? null;
 
     let rows = session && typeof session.id === 'number'
       ? await db.select<any[]>(
-          "SELECT id, username, password_hash, full_name, role, phone, is_active FROM users WHERE id = $1 AND LOWER(role) = 'admin' LIMIT 1;",
+          "SELECT id, username, password, fullname, role, phone_number, store_id, is_active FROM users WHERE id = $1 AND LOWER(role) = 'admin' LIMIT 1;",
           [session.id]
         )
       : [];
 
     if (!rows || rows.length === 0) {
       rows = await db.select<any[]>(
-        "SELECT id, username, password_hash, full_name, role, phone, is_active FROM users WHERE LOWER(role) = 'admin' ORDER BY id ASC LIMIT 1;"
+        "SELECT id, username, password, fullname, role, phone_number, store_id, is_active FROM users WHERE LOWER(role) = 'admin' ORDER BY id ASC LIMIT 1;"
       );
     }
 
     let ownerId: number;
+    let resolvedPhone = cleanPhone;
+    let resolvedStoreId = localStoreId;
     if (!rows || rows.length === 0) {
       if (cleanCurrentPass !== 'admin') {
         throw new Error('Current password is incorrect.');
       }
       const inserted = await db.execute(
-        `INSERT INTO users (username, password_hash, full_name, role, phone, is_active)
-         VALUES ($1, $2, $3, 'admin', '', 1);`,
-        [cleanUsername, cleanNewPass || cleanCurrentPass, cleanFullName]
+        `INSERT INTO users (username, password, fullname, role, phone_number, store_id, is_active)
+         VALUES ($1, $2, $3, 'admin', $4, $5, 1);`,
+        [cleanUsername, cleanNewPass || cleanCurrentPass, cleanFullName, resolvedPhone, resolvedStoreId]
       );
       ownerId = Number(inserted.lastInsertId) || 1;
     } else {
       const owner = rows[0];
-      if (String(owner.password_hash || '') !== cleanCurrentPass) {
+      if (String(owner.password || '') !== cleanCurrentPass) {
         throw new Error('Current password is incorrect.');
       }
       ownerId = Number(owner.id);
-      const nextPassword = cleanNewPass || String(owner.password_hash || cleanCurrentPass);
+      const nextPassword = cleanNewPass || String(owner.password || cleanCurrentPass);
+      resolvedPhone = hasPhoneUpdate ? cleanPhone : String(owner.phone_number || '');
+      resolvedStoreId = owner.store_id ?? localStoreId;
       await db.execute(
         `UPDATE users
          SET username = $1,
-             full_name = $2,
-             password_hash = $3,
+             fullname = $2,
+             password = $3,
+             phone_number = $4,
+             store_id = COALESCE(store_id, $5),
              updated_at = CURRENT_TIMESTAMP
-         WHERE id = $4;`,
-        [cleanUsername, cleanFullName, nextPassword, ownerId]
+         WHERE id = $6;`,
+        [cleanUsername, cleanFullName, nextPassword, resolvedPhone, localStoreId, ownerId]
       );
     }
+
+    triggerV3Sync(200);
 
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem('pos_last_username', cleanUsername);
@@ -213,8 +236,12 @@ export class AuthService {
       id: ownerId,
       username: cleanUsername,
       name: cleanFullName,
+      fullname: cleanFullName,
       full_name: cleanFullName,
       role: 'admin',
+      phone_number: resolvedPhone,
+      phone: resolvedPhone,
+      store_id: resolvedStoreId,
       status: 'Active',
       is_active: true,
     };
