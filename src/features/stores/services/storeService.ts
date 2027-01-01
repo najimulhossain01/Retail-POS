@@ -197,24 +197,25 @@ export async function getActiveOrFirstStore(): Promise<Store | null> {
         return firstStore;
     }
 
-    // If no store row exists at all, auto-create default store
-    const res = await createStore({
-        name: "Retail Sathi Supermarket",
-        code: "STORE-01",
-        tagline: "Your Daily Grocery & Supermarket",
-        promo_text: "Fresh Items * Best Prices Every Day",
-        receipt_footer: "Thank you for shopping with us! Please visit again.",
-        return_policy: "Exchange within 7 days with original receipt.",
-        mandatory_bill_note: true,
-        paper_width: 80,
-        show_barcode: true,
-        show_upi_qr: true,
-        show_header: true,
-        show_customer: true,
-        show_savings: true,
-        show_tax: true,
-        show_return_policy: true,
-    });
+    // If no store row exists at all, create an empty store record for settings & user foreign keys
+    const res = await createStore(
+        {
+            name: "",
+            code: "STORE-01",
+            receipt_footer: "Thank you for shopping with us! Please visit again.",
+            return_policy: "Exchange within 7 days with original receipt.",
+            mandatory_bill_note: true,
+            paper_width: 80,
+            show_barcode: true,
+            show_upi_qr: true,
+            show_header: true,
+            show_customer: true,
+            show_savings: true,
+            show_tax: true,
+            show_return_policy: true,
+        },
+        { allowEmptyName: true }
+    );
 
     if (res.id) {
         if (typeof localStorage !== "undefined") {
@@ -239,12 +240,13 @@ export async function getStoreUsers(storeId: number): Promise<User[]> {
 }
 
 export async function createStore(
-    input: CreateStoreInput
+    input: CreateStoreInput,
+    options?: { allowEmptyName?: boolean }
 ): Promise<{ success: boolean; id?: number; error?: string }> {
-    const cleanName = input.name.trim();
+    const cleanName = (input.name || "").trim();
     const cleanCode = input.code?.trim() || null;
 
-    if (!cleanName) {
+    if (!cleanName && !options?.allowEmptyName) {
         return { success: false, error: "Store name is required." };
     }
 
@@ -366,7 +368,6 @@ export async function updateStore(
 
     if (input.name !== undefined) {
         const cleanName = input.name.trim();
-        if (!cleanName) return { success: false, error: "Store name cannot be empty." };
         updates.push(`name = $${paramIdx++}`);
         params.push(cleanName);
 

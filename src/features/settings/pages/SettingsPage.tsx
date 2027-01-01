@@ -19,10 +19,10 @@ import AuthService from '../../auth/services/authService';
 export function SettingsPage() {
   const { user, refreshSessionUser } = useAuth();
   const counterId = SINGLE_COUNTER_ID;
-  const [storeName, setStoreName] = useState('My Retail Supermarket');
-  const [gstin, setGstin] = useState('19ABCDE1234F1Z5');
-  const [phone, setPhone] = useState('+91 98765 43210');
-  const [address, setAddress] = useState('123 Market Road, City Centre, West Bengal');
+  const [storeName, setStoreName] = useState('');
+  const [gstin, setGstin] = useState('');
+  const [phone, setPhone] = useState('');
+  const [address, setAddress] = useState('');
   const [upiId, setUpiId] = useState('');
   const [printerWidth, setPrinterWidth] = useState<'80mm' | '58mm'>('80mm');
   const [autoPrint, setAutoPrint] = useState(true);
@@ -50,7 +50,7 @@ export function SettingsPage() {
 
   useEffect(() => {
     // 1. Enforce locked single counter ID ('C1') in local device_settings
-    getCounterId().catch(() => {});
+    getCounterId().catch(() => { });
 
     // 2. Load active store license, then verify live status against Supabase when registered
     getActiveLicense().then((lic) => {
@@ -65,7 +65,7 @@ export function SettingsPage() {
               setLicenseMsg({ type: 'error', text: check.message });
             }
           })
-          .catch(() => {})
+          .catch(() => { })
           .finally(() => setIsCheckingLicense(false));
       }
     });
@@ -75,10 +75,10 @@ export function SettingsPage() {
       const s = SettingsService.getSettings();
       if (s) {
         if (s.store) {
-          setStoreName(s.store.storeName || 'My Retail Supermarket');
-          setGstin(s.store.gstin || '19ABCDE1234F1Z5');
-          setPhone(s.store.phone || '+91 98765 43210');
-          setAddress(s.store.address || '123 Market Road, City Centre, West Bengal');
+          setStoreName(s.store.storeName || '');
+          setGstin(s.store.gstin || '');
+          setPhone(s.store.phone || '');
+          setAddress(s.store.address || '');
           if (s.store.upiId !== undefined) setUpiId(s.store.upiId || '');
         }
         if (s.printer) {
@@ -89,10 +89,10 @@ export function SettingsPage() {
 
       getActiveOrFirstStore().then((st) => {
         if (st) {
-          if (st.name) setStoreName(st.name);
-          if (st.gstin) setGstin(st.gstin);
-          if (st.phone) setPhone(st.phone);
-          if (st.address) setAddress(st.address);
+          setStoreName(st.name || '');
+          setGstin(st.gstin || '');
+          setPhone(st.phone || '');
+          setAddress(st.address || '');
           setUpiId(st.upi_id || '');
         }
       }).catch(() => { });
@@ -157,7 +157,7 @@ export function SettingsPage() {
       const text = `\x1B\x40` // init
         + `\x1B\x61\x01` // center
         + `\x1D\x21\x11` // 2x double size
-        + `${storeName || 'RETAIL SATHI'}\n`
+        + `${storeName || 'RETAIL POS'}\n`
         + `\x1D\x21\x00` // normal size
         + `TEST PRINT SUCCESSFUL\n`
         + `--------------------------------\n`
@@ -194,13 +194,19 @@ export function SettingsPage() {
       // 1. Enforce & persist local single Counter ID ('C1')
       const savedCounter = await saveCounterId(SINGLE_COUNTER_ID);
 
+      const cleanStoreName = storeName.trim();
+      const cleanGstin = gstin.trim();
+      const cleanPhone = phone.trim();
+      const cleanAddress = address.trim();
+      const cleanUpiId = upiId.trim();
+
       // 2. Persist store and printer configuration
       SettingsService.updateStoreSettings({
-        storeName,
-        gstin,
-        phone,
-        address,
-        upiId: upiId.trim(),
+        storeName: cleanStoreName,
+        gstin: cleanGstin,
+        phone: cleanPhone,
+        address: cleanAddress,
+        upiId: cleanUpiId,
       });
 
       SettingsService.updatePrinterSettings({
@@ -218,12 +224,12 @@ export function SettingsPage() {
         const store = await getActiveOrFirstStore();
         if (store) {
           await updateStore(store.id, {
-            name: storeName,
-            gstin,
-            phone,
-            address,
-            upi_id: upiId.trim() || null,
-            upi_name: storeName,
+            name: cleanStoreName,
+            gstin: cleanGstin || null,
+            phone: cleanPhone || null,
+            address: cleanAddress || null,
+            upi_id: cleanUpiId || null,
+            upi_name: cleanStoreName || null,
           });
         }
       } catch (storeDbErr) {
@@ -546,9 +552,9 @@ export function SettingsPage() {
             <input
               id="store-name"
               type="text"
+              placeholder="Enter store name"
               value={storeName}
               onChange={(e) => setStoreName(e.target.value)}
-              required
             />
           </div>
 
@@ -558,6 +564,7 @@ export function SettingsPage() {
               <input
                 id="store-gstin"
                 type="text"
+                placeholder="Enter GSTIN number (optional)"
                 value={gstin}
                 onChange={(e) => setGstin(e.target.value)}
               />
@@ -567,6 +574,7 @@ export function SettingsPage() {
               <input
                 id="store-phone"
                 type="text"
+                placeholder="Enter phone number"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
               />
@@ -578,6 +586,7 @@ export function SettingsPage() {
             <input
               id="store-address"
               type="text"
+              placeholder="Enter physical store address"
               value={address}
               onChange={(e) => setAddress(e.target.value)}
             />
@@ -866,8 +875,8 @@ export function SettingsPage() {
               />
             </div>
             {licenseInfo &&
-            !licenseInfo.isDemo &&
-            licenseInput.trim().toUpperCase() === licenseInfo.licenseKey.trim().toUpperCase() ? (
+              !licenseInfo.isDemo &&
+              licenseInput.trim().toUpperCase() === licenseInfo.licenseKey.trim().toUpperCase() ? (
               <button
                 type="button"
                 className="btn secondary-btn"
@@ -900,8 +909,8 @@ export function SettingsPage() {
                   licenseMsg.type === 'success'
                     ? '#15803d'
                     : licenseMsg.type === 'info'
-                    ? '#0369a1'
-                    : '#b91c1c',
+                      ? '#0369a1'
+                      : '#b91c1c',
               }}
             >
               {licenseMsg.text}

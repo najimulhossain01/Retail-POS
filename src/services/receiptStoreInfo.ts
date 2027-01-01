@@ -1,4 +1,5 @@
 import { getActiveOrFirstStore } from "../features/stores/services/storeService";
+import { stripLegacyStorePlaceholder } from "../features/settings/services/settingsService";
 import { getActiveStoreInfo, StoreReceiptInfo } from "./escposService";
 
 const CACHE_KEY = "last_receipt_store_info";
@@ -11,10 +12,10 @@ export function getSettingsStoreFallback() {
         const parsed = JSON.parse(raw);
         if (parsed?.store) {
           return {
-            name: parsed.store.storeName || "Retail Sathi Supermarket",
-            gstin: parsed.store.gstin || "19ABCDE1234F1Z5",
-            address: parsed.store.address || "123 Market Road,City Centre,West Bengal",
-            phone: parsed.store.phone || "+91 98765 43210",
+            name: stripLegacyStorePlaceholder("storeName", parsed.store.storeName),
+            gstin: stripLegacyStorePlaceholder("gstin", parsed.store.gstin),
+            address: stripLegacyStorePlaceholder("address", parsed.store.address),
+            phone: stripLegacyStorePlaceholder("phone", parsed.store.phone),
           };
         }
       }
@@ -23,10 +24,10 @@ export function getSettingsStoreFallback() {
     // ignore
   }
   return {
-    name: "Retail Sathi Supermarket",
-    gstin: "19ABCDE1234F1Z5",
-    address: "123 Market Road,City Centre,West Bengal",
-    phone: "+91 98765 43210",
+    name: "",
+    gstin: "",
+    address: "",
+    phone: "",
   };
 }
 
@@ -37,10 +38,10 @@ function readCache(): StoreReceiptInfo | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as StoreReceiptInfo;
     const fallback = getSettingsStoreFallback();
-    if (!parsed.gstin) parsed.gstin = fallback.gstin;
-    if (!parsed.address) parsed.address = fallback.address;
-    if (!parsed.phone) parsed.phone = fallback.phone;
-    if (!parsed.name) parsed.name = fallback.name;
+    parsed.gstin = stripLegacyStorePlaceholder("gstin", parsed.gstin) || fallback.gstin;
+    parsed.address = stripLegacyStorePlaceholder("address", parsed.address) || fallback.address;
+    parsed.phone = stripLegacyStorePlaceholder("phone", parsed.phone) || fallback.phone;
+    parsed.name = stripLegacyStorePlaceholder("storeName", parsed.name) || fallback.name;
     return parsed;
   } catch {
     return null;
@@ -72,14 +73,14 @@ export async function loadReceiptStoreInfo(): Promise<StoreReceiptInfo> {
       if (store) {
         const fallback = getSettingsStoreFallback();
         const info: StoreReceiptInfo = {
-          name: store.name || fallback.name || "Retail Sathi Supermarket",
+          name: stripLegacyStorePlaceholder("storeName", store.name) || fallback.name,
           code: store.code || "",
           tagline: store.tagline || "",
           promo_text: store.promo_text || "",
-          address: store.address || fallback.address || "123 Market Road, City Centre, West Bengal",
-          phone: store.phone || fallback.phone || "+91 98765 43210",
+          address: stripLegacyStorePlaceholder("address", store.address) || fallback.address,
+          phone: stripLegacyStorePlaceholder("phone", store.phone) || fallback.phone,
           email: store.email || "",
-          gstin: store.gstin || fallback.gstin || "19ABCDE1234F1Z5",
+          gstin: stripLegacyStorePlaceholder("gstin", store.gstin) || fallback.gstin,
           fssai: store.fssai || "",
           logo_url: store.logo_url || "/Retail Sathi.png",
           return_policy: store.return_policy ?? "Exchange within 7 days with original bill.",

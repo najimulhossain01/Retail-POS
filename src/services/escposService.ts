@@ -105,14 +105,14 @@ export async function getActiveStoreInfo(): Promise<StoreReceiptInfo> {
     const store = await getActiveOrFirstStore();
     if (store) {
       return {
-        name: store.name || "Retail Sathi Supermarket",
+        name: store.name || "",
         code: store.code || "STORE-01",
         tagline: store.tagline || "",
         promo_text: store.promo_text || "",
-        address: store.address || "123 Market Road,City Centre,West Bengal",
-        phone: store.phone || "+91 98765 43210",
+        address: store.address || "",
+        phone: store.phone || "",
         email: store.email || "",
-        gstin: store.gstin || "19ABCDE1234F1Z5",
+        gstin: store.gstin || "",
         fssai: store.fssai || "",
         logo_url: store.logo_url || "/Retail Sathi.png",
         return_policy: store.return_policy ?? "Exchange within 7 days with original bill.",
@@ -135,15 +135,15 @@ export async function getActiveStoreInfo(): Promise<StoreReceiptInfo> {
     console.warn("[Image-Print] Could not load active store info:", err);
   }
   return {
-    name: "Retail Sathi Supermarket",
+    name: "",
     code: "STORE-01",
-    tagline: "Your Daily Grocery & Supermarket",
-    promo_text: "Fresh Items * Best Prices Every Day",
-    address: "123 Commercial Street, Market Area",
-    phone: "+91 98765 43210",
-    email: "contact@retailsathi.com",
-    gstin: "29AAAAA0000A1Z5",
-    fssai: "10019043000000",
+    tagline: "",
+    promo_text: "",
+    address: "",
+    phone: "",
+    email: "",
+    gstin: "",
+    fssai: "",
     logo_url: "/Retail Sathi.png",
     return_policy: "Exchange within 7 days with original bill.",
     receipt_footer: "Thank you for shopping with us!\nPlease visit again!",
@@ -275,18 +275,24 @@ export function createReceiptCanvas(
       ctx.drawImage(logo, Math.round((canvasWidth - w) / 2), y, w, h);
       y += h + 12;
     }
-    const storeName = store?.name || "RETAIL SATHI SUPERMARKET";
+    const storeName = (store?.name || "").trim() || "RETAIL POS";
     const nameFontSize = canvasWidth === 384 ? 52 : 72;
     y = drawCenteredText(storeName, `bold ${nameFontSize}px sans-serif`, y);
 
-    const gstinStr = store?.gstin || "19ABCDE1234F1Z5";
-    y = drawCenteredText(`GST NO: ${gstinStr}`, "bold 20px sans-serif", y);
+    const gstinStr = (store?.gstin || "").trim();
+    if (gstinStr) {
+      y = drawCenteredText(`GST NO: ${gstinStr}`, "bold 20px sans-serif", y);
+    }
 
-    const addressStr = store?.address || "123 Market Road,City Centre,West Bengal";
-    y = drawCenteredText(addressStr, "20px sans-serif", y);
+    const addressStr = (store?.address || "").trim();
+    if (addressStr) {
+      y = drawCenteredText(addressStr, "20px sans-serif", y);
+    }
 
-    const phoneStr = store?.phone || "+91 98765 43210";
-    y = drawCenteredText(`Phone: ${phoneStr}`, "20px sans-serif", y);
+    const phoneStr = (store?.phone || "").trim();
+    if (phoneStr) {
+      y = drawCenteredText(`Phone: ${phoneStr}`, "20px sans-serif", y);
+    }
     if (store?.fssai) {
       y = drawCenteredText(`FSSAI: ${store.fssai}`, "20px sans-serif", y);
     }

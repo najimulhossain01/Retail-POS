@@ -532,14 +532,48 @@ async function initTables(db: Database) {
     // ignore
   }
 
-  // Ensure store has valid default details if blank
+  // Remove legacy auto-seeded placeholder Store Identity defaults so custom or blank fields stay as saved
   try {
     await db.execute(`
-      UPDATE stores 
-      SET gstin = COALESCE(NULLIF(gstin, ''), '19ABCDE1234F1Z5'),
-          address = COALESCE(NULLIF(address, ''), '123 Market Road,City Centre,West Bengal'),
-          phone = COALESCE(NULLIF(phone, ''), '+91 98765 43210')
-      WHERE gstin IS NULL OR gstin = '' OR address IS NULL OR address = '' OR phone IS NULL OR phone = ''
+      UPDATE stores
+      SET name = CASE
+            WHEN TRIM(COALESCE(name, '')) IN ('Retail Sathi Supermarket', 'Retail POS Supermarket', 'My Retail Supermarket') THEN ''
+            ELSE name
+          END,
+          tagline = CASE
+            WHEN TRIM(COALESCE(tagline, '')) = 'Your Daily Grocery & Supermarket' THEN NULL
+            ELSE tagline
+          END,
+          promo_text = CASE
+            WHEN TRIM(COALESCE(promo_text, '')) = 'Fresh Items * Best Prices Every Day' THEN NULL
+            ELSE promo_text
+          END,
+          gstin = CASE
+            WHEN TRIM(COALESCE(gstin, '')) = '19ABCDE1234F1Z5' THEN NULL
+            ELSE gstin
+          END,
+          address = CASE
+            WHEN TRIM(COALESCE(address, '')) IN ('123 Market Road,City Centre,West Bengal', '123 Market Road, City Centre, West Bengal') THEN NULL
+            ELSE address
+          END,
+          phone = CASE
+            WHEN TRIM(COALESCE(phone, '')) = '+91 98765 43210' THEN NULL
+            ELSE phone
+          END
+      WHERE TRIM(COALESCE(name, '')) IN ('Retail Sathi Supermarket', 'Retail POS Supermarket', 'My Retail Supermarket')
+         OR TRIM(COALESCE(tagline, '')) = 'Your Daily Grocery & Supermarket'
+         OR TRIM(COALESCE(promo_text, '')) = 'Fresh Items * Best Prices Every Day'
+         OR TRIM(COALESCE(gstin, '')) = '19ABCDE1234F1Z5'
+         OR TRIM(COALESCE(address, '')) IN ('123 Market Road,City Centre,West Bengal', '123 Market Road, City Centre, West Bengal')
+         OR TRIM(COALESCE(phone, '')) = '+91 98765 43210'
+    `);
+    await db.execute(`
+      DELETE FROM settings
+      WHERE (key = 'gstin' AND TRIM(COALESCE(value, '')) = '19ABCDE1234F1Z5')
+         OR (key = 'address' AND TRIM(COALESCE(value, '')) IN ('123 Market Road,City Centre,West Bengal', '123 Market Road, City Centre, West Bengal'))
+         OR (key = 'phone' AND TRIM(COALESCE(value, '')) = '+91 98765 43210')
+         OR (key = 'tagline' AND TRIM(COALESCE(value, '')) = 'Your Daily Grocery & Supermarket')
+         OR (key = 'promo_text' AND TRIM(COALESCE(value, '')) = 'Fresh Items * Best Prices Every Day')
     `);
   } catch {
     // ignore

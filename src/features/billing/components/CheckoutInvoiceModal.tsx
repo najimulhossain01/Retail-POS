@@ -326,17 +326,23 @@ export const CheckoutInvoiceModal: React.FC<CheckoutInvoiceModalProps> = ({
                         }}
                     >
                         <div style={{ fontSize: "1.1rem", fontWeight: 800, textTransform: "uppercase", color: "#0f172a", letterSpacing: "0.5px" }}>
-                            {storeInfo?.name || "RETAIL SATHI SUPERMARKET"}
+                            {storeInfo?.name || "RETAIL POS"}
                         </div>
-                        <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "#1e3a8a", marginTop: "2px" }}>
-                            GST NO: {storeInfo?.gstin || "19ABCDE1234F1Z5"}
-                        </div>
-                        <div style={{ fontSize: "0.8rem", color: "#475569", marginTop: "2px", lineHeight: 1.3 }}>
-                            {storeInfo?.address || "123 Market Road,City Centre,West Bengal"}
-                        </div>
-                        <div style={{ fontSize: "0.8rem", color: "#475569", marginTop: "2px" }}>
-                            Phone: {storeInfo?.phone || "+91 98765 43210"}
-                        </div>
+                        {storeInfo?.gstin && (
+                            <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "#1e3a8a", marginTop: "2px" }}>
+                                GST NO: {storeInfo.gstin}
+                            </div>
+                        )}
+                        {storeInfo?.address && (
+                            <div style={{ fontSize: "0.8rem", color: "#475569", marginTop: "2px", lineHeight: 1.3 }}>
+                                {storeInfo.address}
+                            </div>
+                        )}
+                        {storeInfo?.phone && (
+                            <div style={{ fontSize: "0.8rem", color: "#475569", marginTop: "2px" }}>
+                                Phone: {storeInfo.phone}
+                            </div>
+                        )}
                     </div>
 
                     {/* Quick Printer Selector Bar */}
@@ -862,17 +868,23 @@ export const CheckoutInvoiceModal: React.FC<CheckoutInvoiceModalProps> = ({
                     {/* Store Header */}
                     <div style={{ textAlign: "center", marginBottom: "4px" }}>
                         <div style={{ fontSize: "13pt", fontWeight: "bold", textTransform: "uppercase" }}>
-                            {storeInfo?.name || "RETAIL SATHI SUPERMARKET"}
+                            {storeInfo?.name || "RETAIL POS"}
                         </div>
-                        <div style={{ fontSize: "8.5pt", fontWeight: "bold" }}>
-                            GST NO: {storeInfo?.gstin || "19ABCDE1234F1Z5"}
-                        </div>
-                        <div style={{ fontSize: "8.5pt", lineHeight: 1.2 }}>
-                            {storeInfo?.address || "123 Market Road, City Centre, West Bengal"}
-                        </div>
-                        <div style={{ fontSize: "8.5pt" }}>
-                            Phone: {storeInfo?.phone || "+91 98765 43210"}
-                        </div>
+                        {storeInfo?.gstin && (
+                            <div style={{ fontSize: "8.5pt", fontWeight: "bold" }}>
+                                GST NO: {storeInfo.gstin}
+                            </div>
+                        )}
+                        {storeInfo?.address && (
+                            <div style={{ fontSize: "8.5pt", lineHeight: 1.2 }}>
+                                {storeInfo.address}
+                            </div>
+                        )}
+                        {storeInfo?.phone && (
+                            <div style={{ fontSize: "8.5pt" }}>
+                                Phone: {storeInfo.phone}
+                            </div>
+                        )}
                         {storeInfo?.fssai && (
                             <div style={{ fontSize: "8.5pt" }}>
                                 FSSAI: {storeInfo.fssai}

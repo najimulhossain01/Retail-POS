@@ -3,12 +3,37 @@ import { StorageService } from '../../../services/storageService';
 
 const SETTINGS_STORAGE_KEY = 'pos_system_settings';
 
+const LEGACY_STORE_PLACEHOLDERS = {
+  storeName: new Set(['My Retail Supermarket', 'Retail Sathi Supermarket', 'Retail POS Supermarket']),
+  gstin: new Set(['19ABCDE1234F1Z5', '29AAAAA0000A1Z5']),
+  phone: new Set(['+91 98765 43210']),
+  address: new Set([
+    '123 Market Road, City Centre, West Bengal',
+    '123 Market Road,City Centre,West Bengal',
+    '123 Commercial Street, Market Area',
+  ]),
+} as const;
+
+export type LegacyStorePlaceholderField = keyof typeof LEGACY_STORE_PLACEHOLDERS;
+
+/**
+ * Strips legacy auto-seeded placeholder Store Identity values while preserving user-entered values.
+ */
+export function stripLegacyStorePlaceholder(
+  field: LegacyStorePlaceholderField,
+  value?: string | null
+): string {
+  const trimmed = (value || '').trim();
+  if (!trimmed) return '';
+  return LEGACY_STORE_PLACEHOLDERS[field].has(trimmed) ? '' : trimmed;
+}
+
 const DEFAULT_SETTINGS: SystemSettings = {
   store: {
-    storeName: 'My Retail Supermarket',
-    gstin: '19ABCDE1234F1Z5',
-    phone: '+91 98765 43210',
-    address: '123 Market Road, City Centre, West Bengal',
+    storeName: '',
+    gstin: '',
+    phone: '',
+    address: '',
     currencySymbol: '₹',
   },
   printer: {
@@ -24,7 +49,28 @@ const DEFAULT_SETTINGS: SystemSettings = {
 
 export class SettingsService {
   static getSettings(): SystemSettings {
-    return StorageService.get<SystemSettings>(SETTINGS_STORAGE_KEY, DEFAULT_SETTINGS);
+    const settings = StorageService.get<SystemSettings>(SETTINGS_STORAGE_KEY, DEFAULT_SETTINGS);
+    if (!settings?.store) return DEFAULT_SETTINGS;
+
+    const cleanedStore = {
+      ...settings.store,
+      storeName: stripLegacyStorePlaceholder('storeName', settings.store.storeName),
+      gstin: stripLegacyStorePlaceholder('gstin', settings.store.gstin),
+      phone: stripLegacyStorePlaceholder('phone', settings.store.phone),
+      address: stripLegacyStorePlaceholder('address', settings.store.address),
+    };
+
+    const changed =
+      cleanedStore.storeName !== (settings.store.storeName || '') ||
+      cleanedStore.gstin !== (settings.store.gstin || '') ||
+      cleanedStore.phone !== (settings.store.phone || '') ||
+      cleanedStore.address !== (settings.store.address || '');
+
+    const normalized: SystemSettings = { ...settings, store: cleanedStore };
+    if (changed) {
+      StorageService.set(SETTINGS_STORAGE_KEY, normalized);
+    }
+    return normalized;
   }
 
   static saveSettings(settings: SystemSettings): boolean {
