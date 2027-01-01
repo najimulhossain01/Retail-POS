@@ -22,7 +22,7 @@ function setCheckingStatus(checking: boolean) {
 export const UpdateChecker: React.FC = () => {
   const [modalState, setModalState] = useState<UpdateModalState>("idle");
   const [updateAvailable, setUpdateAvailable] = useState<any>(null);
-  const [currentVersion, setCurrentVersion] = useState("0.1.0");
+  const [currentVersion, setCurrentVersion] = useState("0.1.1");
   const [downloading, setDownloading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [downloadedBytes, setDownloadedBytes] = useState(0);
